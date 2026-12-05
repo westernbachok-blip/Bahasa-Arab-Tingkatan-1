@@ -1,0 +1,596 @@
+================================================================================
+NAHU TINGKATAN 1 (AT-TAYSIR FI AN-NAHWI — YAYASAN ISLAM KELANTAN)
+COMPLETE APPLICATION SPECIFICATION & PORTAL INTEGRATION BLUEPRINT
+================================================================================
+
+1. APPLICATION OVERVIEW
+--------------------------------------------------------------------------------
+- Source Files Location (Local): C:\Users\ADmin\Downloads\nahu-tingkatan-11111
+- App Name: Nahu Tingkatan 1 (alNahu · النَّحْو)
+- Textbook Basis: التَّيْسِيرُ فِي النَّحْوِ (لِلسَّنَةِ الْأُولَى) — At-Taysir fi An-Nahwi
+  (Yayasan Islam Kelantan / YIK, Form 1 / Tingkatan 1 syllabus, 12 complete lessons).
+- Target Audience: Tingkatan 1 (age ~13) Malaysian Islamic school (Maahad / YIK) students.
+- Core Language Pair: Vocalized Arabic (with toggleable Harakat) + Bahasa Melayu (BM).
+- Core Capabilities:
+  1. Cheerful illustrated Islamic EdTech interface across all 5 views:
+     Halaman Utama (Home), Kandungan (Table of Contents), Pelajaran (4-stage Lesson View),
+     Bacaan / Semak Bacaan & Sebutan Arab (Recitation Studio), and Kemajuan Saya (Progress).
+  2. Complete 12-lesson curriculum with 4 learning stages per lesson:
+     - 1. Bacaan (اِقْرَأْ)
+     - 2. Kaedah (الْقَوَاعِدُ)
+     - 3. Rumusan Visual (الْخُلَاصَةُ) + Special Interactive Labs (Lesson 11 Jar Lab, Lesson 12 Zarf Lab)
+     - 4. Latihan (تَمْرِينَاتٌ) — 4 interactive exercise engines (choice, extract, match, tile-builder)
+  3. Uniform MP3 Audio Playback Engine (44.1 kHz, 128 kbps mono MPEG-1 Layer III) with
+     real-time Arabic Karaoke word-by-word highlighting synced to MP3 speech envelopes,
+     persistent bottom playback bar, speed control (0.75x / 1x / 1.25x), repeat, auto-advance,
+     and automatic server-side `/api/tts` generation & disk caching for any uncached phrase.
+  4. Speech Recitation & Pronunciation Checker (`/api/transcribe` via microphone recording
+     with word-by-word Arabic matching and accuracy percentage, plus free transcription mode).
+  5. Floating AI Tutor Agent ("Ustazah Fatimah / Ustazah Digital") present on EVERY page,
+     supporting:
+     - Real-time bidirectional voice conversation (WebSocket `/ws/live` -> Gemini Live API)
+     - Scoped text Q&A (`/api/ustazah/ask`) with optional auto-spoken MP3 replies (voice: Kore)
+     - Voice-to-text question input (`/api/transcribe`, mode: "question")
+     - Live screen awareness (knows current Pelajaran 1–12, Bahagian, and focused excerpt)
+     - App-control tool calling (`open_lesson_or_part`) allowing Ustazah to directly navigate
+       the student to any Lesson (1–12) and Bahagian (`iqra`, `qawaid`, `khulasah`, `tamrinat`)
+     - Layered animated Malay Ustazah portrait (static background + voice-energy animated cutout)
+     - Strict curriculum guardrail (politely declines off-topic questions in BM)
+  6. Local progress & star mastery persistence (`localStorage` key: `at_taysir_t1_progress_v1`).
+
+================================================================================
+2. TECHNOLOGY STACK & DEPENDENCIES
+================================================================================
+Runtime & Build:
+- Frontend: React 19.0.1, TypeScript, Vite 8.3.0 (`@vitejs/plugin-react`), Tailwind CSS 4.3.3 (`@tailwindcss/vite`)
+- Animations: `motion` (v12.23.24, imported as `motion/react`)
+- Icons: `lucide-react` (v0.546.0) + custom inline 2D SVG illustrations
+- Backend: Node.js + Express 4.21.2 (`server.ts`, run via `tsx server.ts` in dev / `node server.ts` in prod)
+- WebSockets: `ws` (v8.23.2) mounted on the same HTTP server (`noServer: true`, path `/ws/live`)
+- AI SDK: `@google/genai` (v3.6.1, server-side ONLY)
+- Audio Transcoding (server-side): `ffmpeg` CLI (`libmp3lame`, 44.1 kHz, 128 kbps, mono)
+- Environment Variables (`.env`):
+  - `GEMINI_API_KEY` (required on server for TTS, transcription, Ustazah chat & live voice)
+  - `PORT` (defaults to `3000`)
+  - `NODE_ENV` (`production` serves built `dist/`, otherwise mounts Vite middleware)
+  - `APP_URL` (optional self-referential host URL)
+- Required Browser Permissions (`metadata.json`):
+  - `microphone` (for Recitation Studio & Ustazah Live Voice / Voice Question)
+- Fonts (loaded in `index.html` via Google Fonts):
+  - UI Sans: `Plus Jakarta Sans` (weights 400, 500, 600, 700)
+  - Arabic Display & Body: `Amiri` (weights 400, 700, italic 400) — CSS classes `.font-arabic`
+    (line-height 2.05) and `.font-arabic-display` (line-height 1.65) with OpenType features
+    `"kern" 1, "liga" 1, "mark" 1, "mkmk" 1` for accurate Arabic harakat placement
+  - Monospace: `IBM Plex Mono` (weights 400, 500)
+
+================================================================================
+3. COMPLETE FILE & DIRECTORY INVENTORY
+================================================================================
+Source Folder Root (All files listed below are located inside):
+  C:\Users\ADmin\Downloads\nahu-tingkatan-11111
+
+Root Configuration & Entry:
+- `/index.html`                         — HTML shell, Google Fonts (Amiri, Plus Jakarta Sans, IBM Plex Mono), meta tags
+- `/package.json`                       — Scripts (`dev`, `start`, `build`, `preview`, `lint`, `clean`) & dependencies
+- `/vite.config.ts`                     — `base: "./"`, React + Tailwind plugins, custom plugin `copy-unbundled-src-assets`
+                                          that copies `src/assets` into `dist/src/assets` on build
+- `/tsconfig.json`                      — TypeScript configuration
+- `/metadata.json`                      — App name, description, `microphone` permission, server-side Gemini capability
+- `/.env.example`                       — Template for `GEMINI_API_KEY` and `APP_URL`
+- `/server.ts`                          — Full Express + WebSocket backend (1,288 lines)
+- `/scripts/precompute-audio.ts`        — Batch script to normalize & pre-generate uniform 44.1 kHz 128 kbps MP3s
+                                          and regenerate `public/audio/manifest.json` + `src/data/audioManifest.ts`
+- `/public/.htaccess`                   — Static hosting MIME types (`audio/mpeg`), cache headers, SPA fallback
+
+Frontend Entry & Styling:
+- `/src/main.tsx`                       — React root mount (`createRoot`)
+- `/src/index.css`                      — `@import "tailwindcss"`, `@theme` font tokens, `.font-arabic`,
+                                          `.font-arabic-display`, `.tabular-nums`, `.islamic-grid-pattern`,
+                                          `prefers-reduced-motion` override
+- `/src/App.tsx`                        — Top-level view router & shared state container (281 lines)
+
+Frontend Types:
+- `/src/types/lesson.ts`                — All TypeScript interfaces:
+                                          `GrammarCategory` (14 categories), `ArabicText`, `GrammarToken`,
+                                          `ExampleSentence`, `GrammarRule`, `MorphPair`, `KhulasahBranch`,
+                                          `KhulasahTree`, `ChoiceExerciseItem`, `ExtractExerciseItem`,
+                                          `MatchPair`, `TileBuilderItem`, `LessonExercise` (discriminated union),
+                                          `Lesson`, `LessonProgress`, `LessonStage`
+
+Frontend Data:
+- `/src/data/lessons.ts`                — Combines `ALL_LESSONS` (12 lessons), `getArabic()`, `stripArabicHarakat()`,
+                                          and `GRAMMAR_META` (color/label metadata for all 14 grammar categories)
+- `/src/data/lessonsPart1.ts`           — Full curriculum data for Lessons 1–6 + `SCENE_IMAGES` path map
+- `/src/data/lessonsPart2.ts`           — Full curriculum data for Lessons 7–12
+- `/src/data/ustazahScope.ts`           — `UstazahPart` type (`"all" | LessonStage`), avatar/background/cutout URLs,
+                                          `USTAZAH_PARTS` metadata, `getUstazahStarterPrompts(lesson, part)`
+- `/src/data/audioManifest.ts`          — Static map `{ [arabicWithHarakat]: "audio/clip_<sha1_16>.mp3" }` for
+                                          verified on-disk MP3 files (instant click playback with zero latency)
+
+Frontend Hooks:
+- `/src/hooks/useLessonAudio.ts`        — Core MP3 player hook (`useLessonAudio`), `getMp3UrlSync()`,
+                                          `invalidateMp3Cache()`, `resolveMp3Url()`, Web Audio RMS envelope
+                                          analyzer (`analyzeMp3Envelope`) for karaoke alignment, automatic
+                                          `/api/tts` fallback if any MP3 is missing on disk
+- `/src/hooks/useUstazahAgent.ts`       — Complete Ustazah Digital controller hook (780 lines):
+                                          WebSocket Live Voice (`/ws/live` 16kHz PCM in / 24kHz PCM out),
+                                          Text Q&A (`/api/ustazah/ask`), Voice Question (`/api/transcribe`),
+                                          Reply TTS playback (`/api/tts`, voice `"Kore"`), real-time audio
+                                          amplitude (`tutorLevel`, `micLevel`), navigation callback (`onNavigate`),
+                                          and seamless screen context updates (`contextUpdate`)
+
+Frontend Components (`/src/components/`):
+1. `HomeMenu.tsx` (767 lines)           — Halaman Utama landing screen (YIK crest, sky-blue mosque backdrop,
+                                          scalloped emerald plaque, cartoon Ustazah mascot, 4 pastel menu cards,
+                                          glossy orange "Mula" CTA, books+quill & golden lantern bottom art,
+                                          top-right Settings / Info / Audio-Download circular buttons)
+2. `JourneyMap.tsx` (513 lines)         — Kandungan (Table of Contents) screen (garden backdrop, "Kandungan"
+                                          emerald plaque, left Ustazah pointing + book plaque, right 12 glossy
+                                          cream-gold lesson bars with cycling Green/Blue/Purple/Orange pills)
+3. `LessonTemplate.tsx` (1,098 lines)   — Main 4-stage lesson view (integrated 3-row header, lesson selector
+                                          ribbon + dropdown, 4 glossy stage tabs: 1. Bacaan, 2. Kaedah,
+                                          3. Rumusan Visual, 4. Latihan; wooden reading board with scene art,
+                                          pink Arabic-Indic number badges, clickable word grammar inspector,
+                                          karaoke highlighting, "Tanya Ustazah" & "Semak Sebutan" shortcuts,
+                                          and bottom persistent `AudioPlaybackBar`)
+4. `OrnateLessonFrame.tsx` (323 lines)  — Shared visual primitives: `toArabicIndic()`, `ArabicNumberBadge`,
+                                          `ConceptIcon2D`, `OrnateParchmentFrame` (golden border + emerald
+                                          corner arabesques), and `PASTEL_THEMES` palette array
+5. `KhulasahVisualizer.tsx` (646 lines) — Stage 3: Branching visual mind-map tree (`KhulasahTree`) with
+                                          interactive branch selection + audio playback, PLUS two specialized
+                                          interactive grammar labs:
+                                          - Lesson 11 (`specialLab: "jar"`): 7 Huruf Jar visual preposition lab
+                                          - Lesson 12 (`specialLab: "zarf"`): 6 Zarf Zaman + 6 Zarf Makan lab
+6. `ExerciseRunner.tsx` (712 lines)     — Stage 4: Interactive assessment runner supporting 4 exercise types:
+                                          - `choice`: multiple-choice with instant or submitted feedback & explanations
+                                          - `extract`: bucket classification table (select bucket, tap words in sentences)
+                                          - `match`: two-column right-to-left Arabic pairing
+                                          - `tile-builder`: tap Arabic word tiles in order to construct sentences
+                                          Computes total score percentage and 0–3 star rating (`onCompleteScore`)
+7. `AudioPlaybackBar.tsx` (214 lines)   — Fixed bottom MP3 player bar on the Lesson view: seek scrubber,
+                                          prev/play-pause/next, live `KaraokeArabicText`, BM translation,
+                                          track index counter, repeat-one toggle, auto-advance toggle, speed
+                                          cycler (0.75x / 1x / 1.25x), time display, and error banner
+8. `KaraokeArabicText.tsx` (272 lines)  — Phonetic-weight + MP3 silence-gap Arabic word timing engine
+                                          (`buildKaraokeTimings`, `findActiveKaraokeIndex`, `normalizeArabicWord`)
+                                          rendering active-word highlight during MP3 playback
+9. `RecitationStudio.tsx` (832 lines)   — Bacaan / Semak Bacaan & Sebutan Arab screen: 5-link golden ribbon,
+                                          Ustazah + mic bubble hero, lesson selector & Harakat toggle,
+                                          2 mode tabs ("Bacaan Ayat Buku Teks" vs "Transkripsi Bebas"),
+                                          model MP3 playback, `MediaRecorder` microphone capture -> `/api/transcribe`,
+                                          and word-by-word color-coded accuracy breakdown
+10. `ProgressView.tsx` (553 lines)      — Kemajuan Saya dashboard: left sidebar filter menu (`all`, `stars`,
+                                          `mastered`) + Ustazah mascot, right frosted dashboard with 3 visual
+                                          counters (Bab Dikuasai X/12, Bintang Penguasaan Y/36, Pencapaian Z%),
+                                          progress bar, and 12 chapter mastery rows with score, stars,
+                                          direct "Latihan" button, and lesson jump arrow
+11. `FloatingUstazahAgent.tsx` (627 lines) — Global floating Ustazah Fatimah widget mounted on ALL views:
+                                          compact circular avatar button (bottom-right, auto-offsets above
+                                          `AudioPlaybackBar` on `lesson` view) with one-tap Live Voice toggle,
+                                          plus expandable chat/voice drawer with lesson & bahagian scope
+                                          selectors, starter prompts, text input, voice-question mic button,
+                                          live call controls, mute button, and per-message audio replay
+12. `UstazahAvatarPortrait.tsx` (95 lines) — Layered two-image portrait (`ustazah_static_bg_1795944789963.jpg`
+                                          static backdrop + `ustazah_malay_cutout.png` foreground animated via
+                                          Framer/Motion `rotate`, `y`, `scaleY` driven strictly by `isSpeaking`
+                                          and `voiceLevel`; respects `prefers-reduced-motion`)
+13. `TopBar.tsx` (84 lines)             — Exports `type AppView = "home" | "map" | "lesson" | "recite" | "progress"`.
+                                          Note: `<TopBar />` component itself is legacy/unused because all 5
+                                          redesigned views have their own integrated illustrated YIK headers.
+14. `LiveVoiceTutor.tsx` (435 lines)    — Legacy full-page tutor view (unused in `App.tsx`, superseded by
+                                          `FloatingUstazahAgent.tsx`; can be omitted when porting unless
+                                          a standalone full-page tutor route is desired).
+
+Visual Image Assets (`/src/assets/images/` — 24 files):
+- Brand & Shared UI:
+  - `yik_logo_transparent.png`          — Official Yayasan Islam Kelantan logo (162×166 transparent RGBA PNG).
+                                          CRITICAL RULE: NEVER alter, redraw, recolor, crop, or place inside a
+                                          white box. Always display with `object-contain`.
+  - `home_sky_mosque_bg_1795979290384.jpg` — Sky-blue mosque & emerald wave backdrop (HomeMenu)
+  - `kandungan_garden_bg_1795980112248.jpg` — Sky-blue mosque & flower garden backdrop (JourneyMap, Lesson, Progress, Recitation)
+  - `home_ustazah_mascot.png`           — Cartoon Malay Ustazah Fatimah holding green textbook (HomeMenu)
+  - `kandungan_ustazah_pointing.png`    — Cartoon Malay Ustazah pointing right (JourneyMap, Lesson Bacaan, Progress, Recitation)
+  - `home_books_quill.png`              — Stacked Arabic books + quill pen & inkpot illustration
+  - `home_gold_lantern.png`             — Warm glowing golden Islamic lantern illustration
+- Floating Ustazah Digital Portrait:
+  - `ustazah_static_bg_1795944789963.jpg` — Static botanical background layer
+  - `ustazah_malay_cutout.png`          — Transparent foreground head-and-shoulders cutout
+  - `ustazah_malay_teacher_1795944632091.jpg` (reference/fallback)
+  - `ustazah_fatimah_avatar_1795943213882.jpg`, `ustazah_fatimah_speaking_1795943238009.jpg` (legacy)
+- 12 Lesson Scene Illustrations (used in `LessonTemplate` Bacaan stage):
+  - L01: `l1_aqsam_kalimah_1795938290677.jpg`
+  - L02: `l2_anwa_fil_1795938291718.jpg`
+  - L03: `l3_muzakkar_muannath_1795938292312.jpg`
+  - L04: `l4_zahir_dhamir_wide_1795938325358.jpg`
+  - L05: `l5_taqsim_dhamir_1795938295194.jpg`
+  - L06: `l6_mufrad_muthanna_jamak_1795938296275.jpg`
+  - L07: `l7_jumlah_ismiyyah_1795938326836.jpg`
+  - L08: `l8_mubtada_khabar_1795938327854.jpg`
+  - L09: `l9_fail_morning_1795938330088.jpg`
+  - L10: `l10_maful_meadow_1795938331139.jpg`
+  - L11: `l11_majrur_desk_1795938332068.jpg`
+  - L12: `l12_zarf_garden_1795938331948.jpg`
+
+Audio Assets (`/public/audio/`):
+- Pre-computed uniform MP3 files (`clip_<sha1_16>.mp3` for Charon Arabic narrator,
+  `ustazah_<sha1_16>.mp3` for Kore Ustazah replies) encoded at 44.1 kHz, 128 kbps, mono,
+  MPEG-1 Layer III (`libmp3lame`), plus `manifest.json`.
+- Note: Running `npx tsx scripts/precompute-audio.ts` (with server running on port 3000)
+  pre-generates and verifies all 306 textbook phrases/words into `/public/audio` and updates
+  `src/data/audioManifest.ts`. Any phrase not yet on disk is automatically generated and
+  cached on first playback via `POST /api/tts`.
+
+================================================================================
+4. CURRICULUM MAP (ALL 12 LESSONS)
+================================================================================
+L01 (hlm. 1–5)  | أَقْسَامُ الْكَلِمَةِ
+                | Bahagian Perkataan (Ism, Fi'l & Harf)
+                | 5 examples, 3 rules, 2 morphPairs, 3 khulasah branches, [extract, choice]
+L02 (hlm. 6–10) | أَنْوَاعُ الْفِعْلِ
+                | Jenis-Jenis Kata Kerja (Madhi, Mudhari' & Amr)
+                | 3 examples, 3 rules, 2 morphPairs, 3 khulasah branches, [match, tile-builder]
+L03 (hlm. 11–15)| تَقْسِيمُ الِاسْمِ إِلَى مُذَكَّرٍ وَمُؤَنَّثٍ
+                | Kata Nama Muzakkar (Lelaki) & Muannath (Perempuan)
+                | 2 examples, 2 rules, 2 morphPairs, 2 khulasah branches, [choice, tile-builder]
+L04 (hlm. 16–17)| تَقْسِيمُ الِاسْمِ إِلَى ظَاهِرٍ وَمُضْمَرٍ (ضَمِيرٍ)
+                | Kata Nama Nyata (Zahir) & Kata Ganti Nama (Dhamir)
+                | 3 examples, 2 rules, 1 morphPair, 2 khulasah branches, [extract]
+L05 (hlm. 18–23)| تَقْسِيمُ الضَّمِيرِ إِلَى مُتَكَلِّمٍ وَمُخَاطَبٍ وَغَائِبٍ
+                | Pembahagian Dhamir (Orang Pertama, Kedua & Ketiga)
+                | 3 examples, 3 rules, 1 morphPair, 3 khulasah branches, [choice, tile-builder]
+L06 (hlm. 24–28)| تَقْسِيمُ الِاسْمِ إِلَى الْمُفْرَدِ وَالْمُثَنَّى وَالْجَمْعِ
+                | Bilangan Kata Nama (Mufrad, Muthanna & Jamak)
+                | 3 examples, 3 rules, 2 morphPairs, 3 khulasah branches, [match, tile-builder]
+L07 (hlm. 29–33)| الْجُمْلَةُ الِاسْمِيَّةُ وَالْجُمْلَةُ الْفِعْلِيَّةُ
+                | Ayat Nama (Jumlah Ismiyyah) & Ayat Kerja (Jumlah Fi'liyyah)
+                | 3 examples, 2 rules, 2 morphPairs, 2 khulasah branches, [choice, tile-builder]
+L08 (hlm. 34–37)| الْمُبْتَدَأُ وَالْخَبَرُ
+                | Mubtada' (Subjek) & Khabar (Predikat)
+                | 3 examples, 2 rules, 1 morphPair, 2 khulasah branches, [choice, tile-builder]
+L09 (hlm. 38–42)| الْفَاعِلُ
+                | Al-Fa'il (Pelaku Perbuatan)
+                | 3 examples, 2 rules, 1 morphPair, 3 khulasah branches, [extract, choice]
+L10 (hlm. 43–47)| الْمَفْعُولُ بِهِ
+                | Al-Maf'ul Bih (Yang dibuat)
+                | 3 examples, 1 rule, 2 morphPairs, 3 khulasah branches, [extract, choice]
+L11 (hlm. 48–50)| الِاسْمُ الْمَجْرُورُ
+                | Al-Ism Al-Majrur (Kata Nama Selepas Kata Sendi)
+                | 3 examples, 2 rules, 1 morphPair, 3 khulasah branches, [choice] + SPECIAL LAB: "jar"
+L12 (hlm. 51–54)| ظَرْفُ الزَّمَانِ وَظَرْفُ الْمَكَانِ
+                | Zarf Zaman (Keterangan Masa) & Zarf Makan (Keterangan Tempat)
+                | 4 examples, 2 rules, 1 morphPair, 2 khulasah branches, [choice, tile-builder] + SPECIAL LAB: "zarf"
+
+================================================================================
+5. INTERFACE & VISUAL DESIGN SYSTEM
+================================================================================
+Theme & Palette:
+- Page Canvas / Sky Backdrop: `#CBEBFF` / `#BEE6FF` over illustrated mosque/garden backdrops
+- Primary Deep Emerald (Plaques, Active Tabs, Primary CTAs): `#0E8845` -> `#086732` -> `#044922` / `#0B6E4F`
+- Royal Gold Accents & Borders: `#FFE680`, `#F5B82E`, `#EAB308`, `#B46906`
+- Parchment / Cream Card Surfaces: `#FFFDF5` / `#FEF9E7` with golden borders & emerald corner arabesques
+- Primary Ink: `#18221F` / `#0F2438`; Muted Ink: `#4B5853`
+- Cycling Lesson Badge Gradients (Lessons 1–12 repeat every 4):
+  1, 5, 9  -> Glossy Green  (`#2ED04C` -> `#139F35` -> `#086E22`)
+  2, 6, 10 -> Glossy Blue   (`#3AA4FF` -> `#1474EA` -> `#0A4AB2`)
+  3, 7, 11 -> Glossy Purple (`#BA4CF8` -> `#8B24D4` -> `#5E119B`)
+  4, 8, 12 -> Glossy Orange (`#FF8C24` -> `#F3550B` -> `#C23604`)
+- 14 Semantic Nahwu Grammar Colors (`GRAMMAR_META` in `src/data/lessons.ts`):
+  - `ism`, `dhahir`, `khabar`, `fail` -> `#0B6E4F` (Emerald)
+  - `fil` -> `#1D4ED8` (Royal Blue)
+  - `harf`, `zarf` -> `#B45309` (Amber)
+  - `mudzakkar` -> `#0369A1` (Sky Blue)
+  - `muannath`, `maful` -> `#BE123C` (Rose/Crimson)
+  - `dhamir`, `mubtada` -> `#6D28D9` (Violet)
+  - `majrur` -> `#0F766E` (Teal)
+  - `neutral` -> `#18221F` / `#64748B`
+
+Navigation Architecture (5 Views controlled by `activeView: AppView` in `App.tsx`):
+1. `"home"` (`HomeMenu`):
+   - Top-left: Transparent YIK logo + المؤسسة الإسلامية بكلنتان / YAYASAN ISLAM KELANTAN
+   - Top-right: 3 glossy circular buttons — Settings dropdown (Baris Harakat, Bahasa Melayu,
+     Warna Nahwu toggles), Info modal, Audio/Download dropdown (opens Recitation Studio or
+     downloads static `webhost-upload.zip`)
+   - Center: Deep-emerald scalloped plaque + cartoon Ustazah mascot + 4 pastel cards:
+     - Pelajaran -> `"map"`
+     - Latihan Interaktif -> `"lesson"` at stage `"tamrinat"`
+     - Ulangkaji Pantas -> `"lesson"` at stage `"khulasah"`
+     - Kemajuan Saya -> `"progress"`
+   - Bottom CTA: Glossy golden-orange "Mula" button -> `"lesson"` at current lesson/stage
+2. `"map"` (`JourneyMap`):
+   - Top header: YIK crest (clicks to `"home"`), "Kandungan" plaque, Home/Info/Action buttons
+   - Left column: Pointing Ustazah + scalloped book title plaque
+   - Right column: 12 clickable lesson bars displaying stars earned and active indicator
+3. `"lesson"` (`LessonTemplate`):
+   - Integrated 3-row header (YIK crest + compact plaque + Home/Settings/Quick menu)
+   - Lesson selector ribbon ("Pelajaran" -> Kandungan, `Pelajaran X / 12`, dropdown for 1–12)
+   - 4 glossy stage tabs (`iqra`, `qawaid`, `khulasah`, `tamrinat`)
+   - Fixed bottom `AudioPlaybackBar` (tracks = all `examples` + all `rules` of current lesson)
+4. `"recite"` (`RecitationStudio`):
+   - Integrated YIK header + 5-link golden ribbon (`Utama`, `Kandungan`, `Pelajaran`, `Bacaan`, `Kemajuan`)
+   - Hero banner with Ustazah speech bubble, lesson selector, Harakat toggle, books/lantern art
+   - 2 mode tabs: `Bacaan Ayat Buku Teks` (sentence pills + model MP3 + mic check + word accuracy)
+     and `Transkripsi Bebas (Mikrofon)`
+5. `"progress"` (`ProgressView`):
+   - Integrated YIK header (Home, Info, Kandungan)
+   - Left sidebar filters (`Kemajuan Saya` = all, `Kandungan` = navigate to map,
+     `Bintang Penguasaan` = stars > 0, `Pencapaian` = stars >= 2) + Ustazah & books
+   - Right dashboard: 3 KPI counters + progress bar + 12 chapter rows with star rating,
+     best score %, "Latihan" jump button, and lesson jump arrow
+6. Global Overlay (`FloatingUstazahAgent`):
+   - Mounted outside the 5 view branches in `App.tsx`, fixed bottom-right (`z-50`),
+     automatically raises (`bottom-24`) when `activeView === "lesson"` so it never overlaps
+     `AudioPlaybackBar`.
+
+================================================================================
+6. APPLICATION STATE & BEHAVIOR
+================================================================================
+Top-level Client State (`src/App.tsx`):
+- `activeView`: `"home" | "map" | "lesson" | "recite" | "progress"` (default `"home"`)
+- `currentLessonId`: `number` (1–12, default `1`)
+- `activeStage`: `"iqra" | "qawaid" | "khulasah" | "tamrinat"` (default `"iqra"`)
+- `reciteSentenceIdx`: `number` (default `0`)
+- Learning Toggles:
+  - `showHarakat`: `boolean` (default `true`)
+  - `showBm`: `boolean` (default `true`)
+  - `showGrammarColors`: `boolean` (default `true`)
+- Floating Ustazah State:
+  - `isUstazahOpen`: `boolean` (default `false`)
+  - `ustazahLessonId`: `number` (synced with `currentLessonId`)
+  - `ustazahPart`: `"all" | LessonStage` (synced with `activeStage` or `"all"` outside lesson view)
+  - `ustazahExcerpt`: `string | null` (set when clicking "Tanya Ustazah" on a specific sentence/rule)
+- Progress Persistence:
+  - `progressMap`: `Record<number, LessonProgress>` stored in `localStorage` under key
+    `"at_taysir_t1_progress_v1"`.
+  - Star calculation in `handleRecordScore(lessonId, pct)`:
+    - `pct >= 90` -> 3 stars
+    - `pct >= 65` -> 2 stars
+    - `pct >= 35` -> 1 star
+    - `< 35`      -> 0 stars
+    - Always keeps `Math.max(existing.bestScorePct, pct)` and `Math.max(existing.stars, stars)`.
+
+Audio & Karaoke Behavior (`useLessonAudio.ts` + `KaraokeArabicText.tsx`):
+- Synchronous click path: looks up `arabicText.trim()` in `audioManifestCache` (pre-loaded from
+  `AUDIO_MANIFEST`). Plays `./audio/clip_<hash>.mp3` directly inside the user click gesture
+  (preventing Safari/iOS autoplay blocks).
+- Automatic fallback: if a manifest MP3 returns 404 or fails to load, `invalidateMp3Cache()` runs
+  and `resolveMp3Url(arabicText, true)` calls `POST ./api/tts`, caches the newly generated MP3
+  on disk, and plays it seamlessly.
+- Karaoke alignment: `analyzeMp3Envelope(mp3Url)` decodes the MP3 lazily via Web Audio
+  `decodeAudioData` (never blocking playback), computes 20ms RMS energy frames to detect real
+  `speechStart`, `speechEnd`, and internal `silenceGaps` (>= 140ms, e.g., across `—` separators),
+  and maps each Arabic word's phonetic weight (consonants + long vowels + shadda + tanwin) to
+  exact `[start, end]` timestamps updated at ~30fps via `requestAnimationFrame`.
+
+================================================================================
+7. BACKEND API & WEBSOCKET SPECIFICATION (`server.ts`)
+================================================================================
+HTTP REST Endpoints:
+1. `GET /audio/:filename`
+   - Serves pre-computed/cached MP3s from `public/audio/` with `Content-Type: audio/mpeg`
+     and `Cache-Control: public, max-age=604800`.
+   - Missing files explicitly return `404 { "error": "Audio clip not found on disk." }`
+     (preventing SPA `index.html` fallback from confusing HTML5 `<audio>`).
+
+2. `GET /api/health`
+   - Response `200`: `{ "ok": true }`
+
+3. `GET /api/download-webhost`
+   - Streams `webhost-upload.zip` as `nahu-tingkatan-1-webhost.zip` (optional; usually removed
+     or hidden when embedded inside a larger portal).
+
+4. `POST /api/tts`
+   - Request JSON: `{ text: string, key?: string, force?: boolean, voice?: "Charon" | "Kore" }`
+     - `"Charon"` -> Arabic textbook narrator (`clip_<sha1_16>.mp3`)
+     - `"Kore"`   -> Ustazah Fatimah female BM/Arabic voice (`ustazah_<sha1_16>.mp3`)
+   - Behavior:
+     - Returns immediately if cached MP3 (> 500 bytes) exists on disk.
+     - Otherwise synthesizes via Gemini model cascade:
+       1) `gemini-3.8-flash-lite-tts`
+       2) `gemini-3.8-flash-tts`
+       3) `gemini-3.8-live` narrator fallback
+     - Converts raw WAV/PCM via `ffmpeg` (`-ac 1 -ar 44100 -c:a libmp3lame -b:a 128k`) to disk.
+   - Response `200`: `{ url: "/audio/<filename>.mp3", mimeType: "audio/mpeg", cached: boolean, sourceModel?: string, bytes?: number }`
+
+5. `POST /api/tts/batch`
+   - Request JSON: `{ items: Array<{ text: string, key?: string, force?: boolean }> }` (1–25 items)
+   - Uses a single `gemini-3.8-live` session to synthesize a batch into disk MP3s.
+   - Response `200`: `{ results: Array<{ text, url?, bytes?, transcript?, cached?, error? }> }`
+
+6. `POST /api/transcribe`
+   - Request JSON:
+     `{ audioBase64: string, mimeType?: string, expectedArabic?: string, mode?: "recitation" | "question", lessonTitleBm?: string }`
+   - Model: `gemini-3.5-transcribe`
+   - Modes:
+     - `"recitation"` (default): Arabic script transcription for pronunciation checking
+     - `"question"`: BM + Arabic grammar transcription for student voice questions to Ustazah
+   - Response `200`: `{ transcript: string }`
+
+7. `POST /api/ustazah/ask`
+   - Request JSON:
+     `{ lessonId?: number, part?: string, focusedExcerpt?: string, question: string, history?: Array<{ role: "student" | "tutor", text: string }> }`
+   - Model cascade: `gemini-4-hydrogen` -> `gemini-3.1-flash-lite` -> `gemini-4-hydrogen` retry
+   - System instruction: `buildLessonStrictSystemPrompt(lessonId, "chat", part, focusedExcerpt)`
+     (injects exact rules, examples, Khulasah, exercises of current lesson + full 12-lesson directory)
+   - Tool declaration: `open_lesson_or_part({ lessonId?: 1..12, part?: "iqra"|"qawaid"|"khulasah"|"tamrinat" })`
+   - Response `200`:
+     `{ reply: string, lessonId: number, part: UstazahPart, navigate?: { lessonId: number, part: LessonStage } }`
+
+WebSocket Endpoint:
+8. `WS /ws/live?lessonId=<1-12>&part=<all|iqra|qawaid|khulasah|tamrinat>&excerpt=<optional>`
+   - Bridges browser client <-> Gemini Live API (`gemini-3.8-live`, voice `"Kore"`,
+     `Modality.AUDIO`, `inputAudioTranscription`, `outputAudioTranscription`,
+     tool `open_lesson_or_part`).
+   - Client -> Server JSON messages:
+     - `{ audio: "<base64 PCM16 16kHz mono>" }` (or `audioChunk`)
+     - `{ contextUpdate: { lessonId: number, part: string } }` (sent automatically when student
+       switches lesson or tab while live call is active — zero reconnect needed!)
+     - `{ text: "<prompt>" }`
+   - Server -> Client JSON messages:
+     - `{ ready: true }`
+     - `{ audio: "<base64 PCM16 24kHz mono>" }`
+     - `{ inputTranscript: string }`
+     - `{ outputTranscript: string }`
+     - `{ navigate: { lessonId: number, part: LessonStage } }`
+     - `{ interrupted: true }`
+     - `{ turnComplete: true }`
+     - `{ error: string }` / `{ closed: true }`
+
+================================================================================
+8. USTAZAH FATIMAH AI AGENT — BEHAVIOR & GUARDRAILS
+================================================================================
+Persona:
+- Warm, patient Malaysian Malay female Arabic Nahwu teacher ("Ustazah Fatimah / Ustazah Digital")
+  aligned strictly to Yayasan Islam Kelantan (YIK) Tingkatan 1 `At-Taysir fi An-Nahwi`.
+- Voice: `"Kore"` (used both in Live API WebSocket and in `/api/tts` chat reply playback).
+
+3 Interaction Modes inside `FloatingUstazahAgent`:
+1. Live Voice Call (`connect()` / `disconnect()`):
+   - Clicking the floating avatar starts a live call (or toggles mute while connected).
+   - Streams mic at 16kHz PCM (`AudioContext` + `ScriptProcessorNode`) -> `/ws/live`.
+   - Plays 24kHz PCM response seamlessly via scheduled `AudioBufferSourceNode` queue with
+     an `AnalyserNode` driving real-time `tutorLevel` portrait motion.
+   - Supports barge-in (`interrupted: true` immediately stops queued audio sources).
+2. Text Chat (`submitQuestion()`):
+   - Sends up to last 8 turns to `POST /api/ustazah/ask`.
+   - If `autoSpeakReplies` is enabled (default `true`), automatically speaks the reply via
+     `POST /api/tts` (`voice: "Kore"`) as an MP3 file.
+3. Push-to-Talk Voice Question (`startVoiceQuestion()` / `stopVoiceQuestion()`):
+   - Records `audio/webm` via `MediaRecorder`, transcribes via `POST /api/transcribe`
+     (`mode: "question"`), then submits the transcribed question to `submitQuestion()`.
+
+Autonomous App Navigation:
+- Both Text Chat and Live Voice declare `open_lesson_or_part`.
+- When student says e.g. "buka pelajaran 5", "open kaedah", or "buka bab mubtada", the server
+  resolves the target lesson/stage, returns `navigate: { lessonId, part }`, and the client calls
+  `onNavigate(target)` -> `App.tsx` opens that exact lesson and tab immediately without dropping
+  the active conversation or live call.
+
+================================================================================
+9. PORTAL INTEGRATION BLUEPRINT (EMBEDDING AS A COMPONENT)
+================================================================================
+Follow these exact steps to integrate Nahu Tingkatan 1 cleanly into an existing portal app
+(e.g., a multi-subject YIK Tingkatan 1 Portal hosting Nahu, Sirah, Feqah, etc.):
+
+STEP A — Directory Placement
+Copy the source files from:
+  C:\Users\ADmin\Downloads\nahu-tingkatan-11111
+and place the module inside a dedicated folder in the portal frontend, e.g.:
+  `/src/modules/nahu-t1/`
+    ├── NahuTingkatan1Module.tsx   (adapted from src\App.tsx)
+    ├── components/                (copy all 12 active components from src\components\; skip unused TopBar JSX & LiveVoiceTutor)
+    ├── hooks/                     (copy from src\hooks\: useLessonAudio.ts, useUstazahAgent.ts)
+    ├── data/                      (copy from src\data\: lessons.ts, lessonsPart1.ts, lessonsPart2.ts, ustazahScope.ts, audioManifest.ts)
+    ├── types/                     (copy from src\types\: lesson.ts)
+    └── assets/images/             (copy all 24 image files from src\assets\images\, keeping yik_logo_transparent.png unmodified)
+
+And copy pre-computed MP3 files from:
+  C:\Users\ADmin\Downloads\nahu-tingkatan-11111\public\audio\
+into the portal's static public directory, e.g.:
+  `/public/nahu-t1/audio/*.mp3` + `manifest.json`
+
+STEP B — Recommended Component Props Interface (`NahuTingkatan1Module.tsx`)
+Convert `src/App.tsx` into a reusable component accepting portal configuration props:
+
+  export interface NahuModuleProps {
+    /** Base URL for API routes, e.g. "/api/nahu-t1" (default "") */
+    apiBaseUrl?: string;
+    /** WebSocket URL for live tutor, e.g. "wss://host/ws/nahu-t1/live" */
+    wsLiveUrl?: string;
+    /** Base URL for images & audio, e.g. "/nahu-t1" (default ".") */
+    assetBaseUrl?: string;
+    /** Optional initial view or deep-link lesson */
+    initialView?: AppView;
+    initialLessonId?: number;
+    initialStage?: LessonStage;
+    /** Portal navigation callback (e.g. "Back to Portal Dashboard" button) */
+    onExitToPortal?: () => void;
+    /** External persistence hooks (replace localStorage with portal DB/Firebase/CloudSQL) */
+    initialProgress?: Record<number, LessonProgress>;
+    onProgressChange?: (progress: Record<number, LessonProgress>) => void;
+    /** Optional portal user ID to namespace localStorage key if local storage is still used */
+    storageKey?: string; // default: "at_taysir_t1_progress_v1"
+    /** Disable the standalone zip download option inside HomeMenu */
+    hideWebhostDownload?: boolean;
+    /** Disable floating Ustazah if portal provides its own unified tutor */
+    enableUstazahAgent?: boolean; // default: true
+  }
+
+STEP C — Critical Path & URL Refactoring Checklist (IMPORTANT!)
+When embedded under a nested portal route (like `/subjects/nahu-t1`), relative `./` URLs will
+resolve relative to `/subjects/nahu-t1/` instead of the root! Update these exact spots:
+1. API Fetches (centralize via an `apiBaseUrl` config/context):
+   - `src/components/RecitationStudio.tsx:221` -> currently `fetch("/api/transcribe")`
+   - `src/hooks/useUstazahAgent.ts:488`        -> currently `fetch("./api/tts")`
+   - `src/hooks/useUstazahAgent.ts:562`        -> currently `fetch("./api/ustazah/ask")`
+   - `src/hooks/useUstazahAgent.ts:670`        -> currently `fetch("./api/transcribe")`
+   - `src/hooks/useLessonAudio.ts:172`         -> currently `fetch("./api/tts")`
+   - `src/components/HomeMenu.tsx:254`         -> currently `href="./api/download-webhost"` (hide/remove in portal)
+2. WebSocket URL:
+   - `src/hooks/useUstazahAgent.ts:362`        -> currently `${protocol}://${window.location.host}/ws/live?...`
+     Update to use `wsLiveUrl` or `${protocol}://${window.location.host}${wsPath}?...`.
+3. Image Asset Paths:
+   - Replace hardcoded `"./src/assets/images/..."` in:
+     `HomeMenu.tsx`, `JourneyMap.tsx`, `LessonTemplate.tsx`, `ProgressView.tsx`,
+     `RecitationStudio.tsx`, `src/data/ustazahScope.ts`, and `src/data/lessonsPart1.ts`
+     with either ES module static imports (`import yikLogo from "../assets/images/yik_logo_transparent.png"`)
+     OR a shared `resolveAssetUrl(filename)` helper backed by `assetBaseUrl`.
+     (Static ES imports are cleanest for Vite/Next.js portals because the bundler hashes and serves
+     them automatically from any nested route without needing the `copy-unbundled-src-assets` plugin!)
+4. Audio MP3 Paths:
+   - `src/hooks/useLessonAudio.ts:53` (`toRelativeAudioUrl`) currently returns `` `./${clean}` ``.
+   - Change to `${audioBaseUrl}/${clean}` (e.g. `/nahu-t1/audio/clip_xxx.mp3`).
+   - Ensure `server.ts` `/api/tts` returns the matching prefixed URL if mounted under `/nahu-t1/audio`.
+
+STEP D — Backend Mounting in the Portal Server
+Extract the backend routes from `server.ts` into a mountable Express Router + WebSocket handler:
+1. Mount static audio router: `app.use("/nahu-t1/audio", express.static(NAHU_AUDIO_DIR))`
+   followed immediately by a 404 JSON middleware so missing MP3s never return HTML.
+2. Mount API router at `/api/nahu-t1`:
+   - `POST /api/nahu-t1/tts`
+   - `POST /api/nahu-t1/tts/batch`
+   - `POST /api/nahu-t1/transcribe`
+   - `POST /api/nahu-t1/ustazah/ask`
+   - `GET  /api/nahu-t1/health`
+3. Register WebSocket upgrade path on the portal's HTTP server:
+   - `if (url.pathname === "/ws/nahu-t1/live") { nahuWss.handleUpgrade(...); }`
+4. Ensure `GEMINI_API_KEY` is present in the portal backend environment and `ffmpeg` is
+   available in the portal server container/host.
+5. Optional Portal Auth Integration:
+   - Protect `/api/nahu-t1/*` and `/ws/nahu-t1/live` with the portal's existing session/JWT
+     middleware if user authentication is enforced.
+
+STEP E — CSS, Fonts & Layout Isolation
+1. Fonts: Ensure `Amiri`, `Plus Jakarta Sans`, and `IBM Plex Mono` are loaded in the portal's
+   root `<head>` (or `@fontsource`) and include `.font-arabic` + `.font-arabic-display` rules
+   from `src/index.css` so Arabic diacritics (Harakat) never clip vertically.
+2. Layout & Fixed Elements:
+   - Inside a portal with a persistent top navbar or left sidebar:
+     - `LessonTemplate.tsx`, `ProgressView.tsx`, `RecitationStudio.tsx` use `fixed inset-0`
+       for their sky/garden backdrop. Change `fixed inset-0` to `absolute inset-0` inside a
+       `relative min-h-full` wrapper if rendering inside a framed portal container!
+     - `AudioPlaybackBar.tsx` (`fixed bottom-0 inset-x-0 z-40`) and `FloatingUstazahAgent.tsx`
+       (`fixed right-4 bottom-5 z-50`) should be checked against the portal's sidebar width
+       (e.g., use `sticky bottom-0` or offset `lg:left-[sidebarWidth]` if the portal has a fixed sidebar).
+3. Cleanup on Unmount:
+   - `useLessonAudio`, `RecitationStudio`, and `useUstazahAgent` all clean up audio elements,
+     `MediaStream` tracks, `AudioContext`, and WebSocket connections in React `useEffect` return
+     callbacks, so navigating away from the Nahu module in the portal safely stops all audio & mic streams.
+4. Zero-Touch Portal Branding Option:
+   - If the portal already has a back-to-portal button, pass `onExitToPortal` and render a
+     compact "Portal" button next to the top-right Home/Info/Settings circular buttons on `HomeMenu`.
+
+================================================================================
+10. QUICK VERIFICATION CHECKLIST AFTER PORTING
+================================================================================
+[ ] Official YIK logo (`yik_logo_transparent.png`) displays transparently with no white box & unmodified artwork.
+[ ] Google Font `Amiri` renders Arabic text with crisp, non-overlapping Harakat across all 12 lessons.
+[ ] All 5 views navigate smoothly (`home` <-> `map` <-> `lesson` <-> `recite` <-> `progress`).
+[ ] All 4 Lesson stages work (`1. Bacaan`, `2. Kaedah`, `3. Rumusan Visual` incl. L11 Jar & L12 Zarf labs, `4. Latihan`).
+[ ] Clicking any Arabic sentence/word plays uniform 44.1 kHz MP3 audio with live Karaoke word highlighting.
+[ ] Missing MP3 triggers automatic `POST /tts` generation and caches to disk without error.
+[ ] Recitation Studio records microphone audio, calls `POST /transcribe`, and highlights matched/unmatched Arabic words.
+[ ] Floating Ustazah Fatimah opens on all views, answers scoped text/voice questions, speaks replies in Kore MP3 voice,
+    connects to Live Voice WebSocket, and executes `open_lesson_or_part` navigation commands.
+[ ] Progress stars & scores persist via `onProgressChange` (portal DB) or `localStorage`.
+[ ] Navigating away from the module cleanly stops audio playback, microphone streams, and WebSocket connections.
+================================================================================

@@ -1,0 +1,23 @@
+DirectoryIndex index.html
+DirectorySlash On
+
+<IfModule mod_mime.c>
+  AddType audio/mpeg .mp3
+  AddType application/json .json
+  AddType application/javascript .js .mjs
+</IfModule>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType audio/mpeg "access plus 30 days"
+  ExpiresByType image/jpeg "access plus 30 days"
+  ExpiresByType text/css "access plus 7 days"
+  ExpiresByType application/javascript "access plus 7 days"
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.html [L]
+</IfModule>

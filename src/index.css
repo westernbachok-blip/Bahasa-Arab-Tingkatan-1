@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-arabic: "Amiri", "Traditional Arabic", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #F7F7F4;
+    color: #18221F;
+  }
+
+  .font-arabic {
+    font-family: var(--font-arabic);
+    line-height: 2.05;
+    font-feature-settings: "kern" 1, "liga" 1, "mark" 1, "mkmk" 1;
+  }
+
+  .font-arabic-display {
+    font-family: var(--font-arabic);
+    line-height: 1.65;
+    font-feature-settings: "kern" 1, "liga" 1, "mark" 1, "mkmk" 1;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle architectural geometric hairline background for scene headers */
+.islamic-grid-pattern {
+  background-image: radial-gradient(rgba(11, 110, 79, 0.08) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

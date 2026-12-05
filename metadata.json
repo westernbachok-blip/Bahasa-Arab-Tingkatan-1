@@ -1,0 +1,10 @@
+{
+  "name": "Nahu Tingkatan 1",
+  "description": "Interactive Arabic grammar companion following the Yayasan Islam Kelantan (YIK) Tingkatan 1 textbook At-Taysir fi An-Nahwi, with side-by-side Arabic and Bahasa Melayu lessons, Harakat toggle, persistent audio playback, visual grammar labs, speech transcription, and live voice tutoring.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
